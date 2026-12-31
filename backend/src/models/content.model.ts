@@ -11,10 +11,21 @@ const ContentSchema = new Schema(
     fileId: String,
     fileName: String,
     mimeType: String,
+    fileHash: String,
     tags: [String],
     userId: { type: mongoose.Types.ObjectId, ref: "User", required: true },
   },
   { timestamps: true }
+);
+
+// User-scoped file deduplication: prevents duplicate Content/GridFS records per user,
+// while allowing different users to upload identical files independently.
+ContentSchema.index(
+  { userId: 1, fileHash: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { fileHash: { $type: "string" } },
+  }
 );
 
 export const ContentModel = model("Content", ContentSchema);
