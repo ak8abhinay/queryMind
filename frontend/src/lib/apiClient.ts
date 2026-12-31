@@ -1,4 +1,4 @@
-const BASE_URL = "http://localhost:3000/api/v1";
+const BASE_URL = import.meta.env.VITE_API_URL?.trim() || "http://localhost:3000/api/v1";
 
 export class ApiError extends Error {
   status: number;
@@ -33,6 +33,11 @@ export const apiClient = {
     request<T>(path, {
       method: "POST",
       body: body instanceof FormData ? body : JSON.stringify(body),
+    }),
+  patch: <T>(path: string, body?: unknown) =>
+    request<T>(path, {
+      method: "PATCH",
+      body: JSON.stringify(body),
     }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
 };
