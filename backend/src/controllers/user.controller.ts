@@ -54,8 +54,12 @@ export const signin = async (req: Request, res: Response) => {
   res.json({ message: "Signed in" });
 };
 
-export const logout = (req: Request, res: Response) => {
-  res.clearCookie("token");
+export const logout = (_req: Request, res: Response) => {
+  res.clearCookie("token", {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: "lax",
+  });
   res.json({ message: "Logged out" });
 };
 
