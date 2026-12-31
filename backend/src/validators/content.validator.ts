@@ -24,3 +24,15 @@ export const createContentSchema = z
       ctx.addIssue({ code: "custom", path: ["text"], message: "text is required for notes" });
     }
   });
+
+export const updateContentSchema = z
+  .object({
+    title: z.string().trim().min(1, "Title is required").max(200).optional(),
+    description: z.string().max(2000).optional(),
+    link: z.string().url("link must be a valid URL").optional(),
+    text: z.string().optional(),
+    tags: tagsField.optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field must be provided",
+  });
