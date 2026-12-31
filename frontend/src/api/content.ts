@@ -1,5 +1,5 @@
 import { apiClient } from "../lib/apiClient";
-import type { Content, CreateContentInput } from "../types";
+import type { Content, CreateContentInput, CreateContentResponse, SyncStatus, UpdateContentInput } from "../types";
 
 function toFormData(input: CreateContentInput): FormData {
   const fd = new FormData();
@@ -16,6 +16,8 @@ function toFormData(input: CreateContentInput): FormData {
 export const contentApi = {
   list: () => apiClient.get<{ content: Content[] }>("/content"),
 
+  getById: (id: string) => apiClient.get<{ content: Content }>(`/content/${id}`),
+
   create: (input: CreateContentInput) => {
     const body = input.file
       ? toFormData(input)
@@ -27,8 +29,11 @@ export const contentApi = {
           text: input.text,
           tags: input.tags,
         };
-    return apiClient.post<{ content: Content }>("/content", body);
+    return apiClient.post<CreateContentResponse>("/content", body);
   },
+
+  update: (id: string, input: UpdateContentInput) =>
+    apiClient.patch<{ content: Content; sync?: SyncStatus }>(`/content/${id}`, input),
 
   remove: (id: string) => apiClient.delete<{ message: string }>(`/content/${id}`),
 };
