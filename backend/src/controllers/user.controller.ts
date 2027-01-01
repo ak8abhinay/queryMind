@@ -51,7 +51,9 @@ export const signin = async (req: Request, res: Response) => {
   secure: isProduction,
   sameSite: "none",
   path: "/",
-});
+ });
+ res.json({ message: "Signed in" });
+ };
 
 export const logout = (_req: Request, res: Response) => {
   res.clearCookie("token", {
