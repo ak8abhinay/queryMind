@@ -1,12 +1,20 @@
 import { useRef, useState, type DragEvent } from "react";
+import { FileText, Upload, X } from "lucide-react";
 
 interface Props {
   file: File | null;
   onChange: (file: File | null) => void;
   accept?: string;
+  hint?: string;
 }
 
-export function FileDropzone({ file, onChange, accept }: Props) {
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function FileDropzone({ file, onChange, accept, hint }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -26,10 +34,10 @@ export function FileDropzone({ file, onChange, accept }: Props) {
       }}
       onDragLeave={() => setIsDragging(false)}
       onDrop={handleDrop}
-      className={`border border-dashed rounded-md p-4 text-sm text-center cursor-pointer transition-colors ${
+      className={`border border-dashed rounded-lg p-4 text-sm cursor-pointer transition-colors ${
         isDragging
-          ? "border-[var(--color-accent)] bg-[var(--color-accent)]/5"
-          : "border-[var(--color-border)] hover:bg-gray-50"
+          ? "border-(--color-accent) bg-(--color-accent)/5"
+          : "border-(--color-border) hover:bg-gray-50"
       }`}
     >
       <input
@@ -40,11 +48,35 @@ export function FileDropzone({ file, onChange, accept }: Props) {
         onChange={(e) => onChange(e.target.files?.[0] ?? null)}
       />
       {file ? (
-        <span className="text-[var(--color-text)]">{file.name}</span>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <FileText size={16} className="text-(--color-accent) shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-(--color-text) truncate">{file.name}</p>
+              <p className="text-xs text-(--color-text-muted)">{formatFileSize(file.size)}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChange(null);
+              if (inputRef.current) inputRef.current.value = "";
+            }}
+            className="p-1 rounded hover:bg-gray-200/70 text-(--color-text-muted) hover:text-(--color-text)"
+            aria-label="Remove file"
+          >
+            <X size={14} />
+          </button>
+        </div>
       ) : (
-        <span className="text-[var(--color-text-muted)]">
-          Drag a file here, or click to browse
-        </span>
+        <div className="flex flex-col items-center gap-1 text-center py-1">
+          <Upload size={18} className="text-(--color-text-muted)" />
+          <span className="text-(--color-text-muted)">
+            Drag a file here, or <span className="text-(--color-accent) font-medium">browse</span>
+          </span>
+          {hint && <span className="text-xs text-(--color-text-muted)">{hint}</span>}
+        </div>
       )}
     </div>
   );
