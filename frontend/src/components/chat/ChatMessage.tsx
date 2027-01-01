@@ -1,14 +1,16 @@
 import { User, Bot } from "lucide-react";
 import type { Source } from "../../types";
 import { SourceList } from "./SourceList";
+import { MarkdownText } from "./MarkdownText";
 
 interface Props {
   role: "user" | "assistant";
   text: string;
   sources?: Source[];
+  onSelectSource?: (contentId: string) => void;
 }
 
-export function ChatMessage({ role, text, sources }: Props) {
+export function ChatMessage({ role, text, sources, onSelectSource }: Props) {
   const isUser = role === "user";
 
   return (
@@ -19,14 +21,14 @@ export function ChatMessage({ role, text, sources }: Props) {
         </div>
       )}
       <div
-        className={`max-w-[75%] rounded-lg px-3.5 py-2 text-sm ${
+        className={`max-w-[82%] rounded-xl px-3.5 py-2.5 text-sm ${
           isUser
             ? "bg-(--color-accent) text-white"
-            : "bg-white border border-(--color-border) text-(--color-text)"
+            : "bg-white border border-(--color-border) text-(--color-text) shadow-2xs"
         }`}
       >
-        <p className="whitespace-pre-wrap">{text}</p>
-        {!isUser && sources && <SourceList sources={sources} />}
+        {isUser ? <p className="whitespace-pre-wrap">{text}</p> : <MarkdownText text={text} />}
+        {!isUser && sources && <SourceList sources={sources} onSelectSource={onSelectSource} />}
       </div>
       {isUser && (
         <div className="w-6 h-6 rounded-full bg-(--color-accent)/15 flex items-center justify-center shrink-0 mb-0.5">
