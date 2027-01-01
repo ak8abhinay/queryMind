@@ -46,19 +46,19 @@ export const signin = async (req: Request, res: Response) => {
 
   const token = jwt.sign({ id: existingUser._id }, JWT_PASSWORD);
 
-  res.cookie("token", token, {
-    httpOnly: true,
-    secure: isProduction,
-    sameSite: "lax"
-  });
-  res.json({ message: "Signed in" });
-};
+ res.cookie("token", token, {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: "none",
+  path: "/",
+});
 
 export const logout = (_req: Request, res: Response) => {
   res.clearCookie("token", {
     httpOnly: true,
     secure: isProduction,
-    sameSite: "lax",
+    sameSite: "none",
+    path: "/",
   });
   res.json({ message: "Logged out" });
 };
