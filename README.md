@@ -6,53 +6,18 @@ QueryMind is a full-stack TypeScript knowledge base and Retrieval-Augmented Gene
 
 - **Frontend:** [https://query-mind-sable.vercel.app](https://query-mind-sable.vercel.app)
 - **Backend API:** [https://querymind-backend-r1hg.onrender.com](https://querymind-backend-r1hg.onrender.com)
-- **Repository:** [github.com/ak8abhinay/queryMind](https://github.com/ak8abhinay/queryMind)
 
 The frontend is hosted on Vercel and the API is deployed on Render. The backend connects to MongoDB Atlas, with its `vector_index` search index verified as ready during deployment.
 
-## Architecture Diagram
+## Features
 
-```mermaid
-flowchart TB
-    User([User]) --> FE["React 19 + TypeScript Frontend<br/>(Vite · Tailwind CSS v4 · React Query)"]
-    FE <-->|"HTTPS · httpOnly JWT Cookie"| API["Express 5 API<br/>(Auth · Zod Validation · Rate Limiters)"]
-
-    subgraph Ingestion ["1. Multi-Format Ingestion & Fault-Tolerant Sync"]
-        direction TB
-        Upload["Notes · Code · PDFs · URLs · Tweets · YouTube"] --> Policy["SHA-256 Dedupe & Locking<br/>Binary/Corruption Checks"]
-        Policy --> Extract["Extraction<br/>pdf-parse + Gemini OCR · SSRF-guarded URL/oEmbed/Captions"]
-        Extract --> Chunk["Token-Aware Chunking<br/>(js-tiktoken · 450 tok / 60 overlap)"]
-        Chunk --> Embed["Gemini Embeddings<br/>(gemini-embedding-001 · 768-dim)"]
-    end
-
-    subgraph Storage ["MongoDB Atlas + GridFS"]
-        direction TB
-        GridFS[("GridFS<br/>Raw Uploaded Files")]
-        Meta[("MongoDB Collections<br/>User · Content · Link · ChatSession")]
-        Chunks[("Chunks Collection<br/>Atomic syncId Replacement")]
-        VIdx["Atlas $vectorSearch<br/>(768-dim Cosine · userId Filter)"]
-        TIdx["MongoDB $text +<br/>Exact Identifier/Error Match"]
-        Chunks --- VIdx
-        Chunks --- TIdx
-    end
-
-    subgraph RAG ["2. Hybrid RAG & Grounded Q&A"]
-        direction TB
-        Rewrite["Query Rewriter<br/>(ChatSession History)"] --> Hybrid["Hybrid Retrieval + RRF (k = 60)<br/>Vector + Lexical + Exact Match"]
-        Hybrid --> Pack["Similarity Threshold &<br/>Token-Budget Packing (js-tiktoken)"]
-        Pack --> Gen["Gemini Generator<br/>Structured JSON Output"]
-    end
-
-    API --> Upload
-    API --> Rewrite
-    Policy -.-> GridFS
-    API <--> Meta
-    Embed --> Chunks
-    VIdx --> Hybrid
-    TIdx --> Hybrid
-    Meta -.->|"Recent Turns"| Rewrite
-    Gen -->|"{ answerable, answer, citedSources }"| FE
-```
+- **Multi-format library:** Save notes, code, PDFs, links, tweets, and YouTube videos.
+- **GridFS + metadata storage:** Keep files in GridFS and metadata in MongoDB.
+- **Smart extraction:** Parse PDFs, web pages, tweets, and transcripts with Gemini OCR and metadata fallbacks.
+- **Tenant-scoped hybrid search:** Combine `userId`-filtered Atlas Vector Search, `$text`, and exact-ID matches.
+- **Grounded multi-turn Q&A:** Pack context within a token budget, return citations (or an empty/no-match state), and persist chat sessions.
+- **Safe sync & sharing:** Deduplicate via hashes, swap chunks with sync IDs, and toggle read-only share links.
+- **Security:** `bcrypt` passwords, `httpOnly` JWT cookies, Zod validation, and rate limits.
 
 ## Architecture & Key Engineering
 
@@ -65,15 +30,19 @@ flowchart TB
 - **Fault-Tolerant Sync & Deduplication:** Per-user SHA-256 file deduplication with concurrency locking, atomic `syncId` chunk replacement (new chunks inserted before old ones are deleted), hash-based incremental re-sync, and exponential-backoff retries.
 - **Security & Rate Limiting:** `httpOnly` JWT cookie auth (`bcrypt`), Zod request validation, and tiered sliding-window rate limiters on auth, AI (`/brain/ask`, `/brain/sync`), and general API routes.
 
+## Architecture Diagram
+
+![QueryMind Architecture](assets/querymind-architecture.svg)
+
 ## How It Works
 
-1. **Capture content:** A user signs in and saves a note, link, tweet, YouTube URL, code item, or document.
-2. **Store and extract:** Content metadata is stored in MongoDB, uploaded files go to GridFS, and text is extracted for supported formats.
-3. **Chunk and embed:** The sync pipeline splits extracted text into token-aware chunks and generates 768-dim embeddings with `gemini-embedding-001`.
-4. **Index:** Chunks and metadata are stored in MongoDB using atomic `syncId` replacement, indexed for both Atlas `$vectorSearch` (pre-filtered by `userId`) and lexical `$text` search.
-5. **Retrieve:** Follow-up questions are rewritten using `ChatSession` history, then searched semantically, lexically, and via exact identifier matching before being fused with RRF (`k = 60`).
-6. **Generate:** Relevant chunks are threshold-filtered, packed within the token budget (`MAX_CONTEXT_TOKENS`), and sent to Gemini with recent chat turns to produce grounded answers and inline citations.
-7. **Respond & share:** The frontend renders the grounded answer, cited sources, and persisted chat session. Users can also generate or revoke read-only share links for saved content.
+1. **Capture:** Sign in and save notes, code, files, links, tweets, or YouTube URLs.
+2. **Store & extract:** Save metadata in MongoDB, files in GridFS, and extract text (with OCR/metadata fallbacks).
+3. **Chunk & embed:** Split text into token-aware chunks and embed with `gemini-embedding-001`.
+4. **Index:** Store chunks in MongoDB with a 768-dim cosine Atlas vector index filtered by `userId`.
+5. **Retrieve:** Fuse vector, lexical, and exact-ID candidates using Reciprocal Rank Fusion.
+6. **Generate:** Pack top chunks under the token budget and send them with recent turns to Gemini.
+7. **Respond:** Render the answer, citations, and persisted chat history.
 
 ## Tech Stack
 
@@ -126,7 +95,7 @@ queryMind/
 ### 1. Clone the repository
 
 ```bash
-git clone [https://github.com/ak8abhinay/queryMind.git](https://github.com/ak8abhinay/queryMind.git)
+git clone https://github.com/ak8abhinay/queryMind.git
 cd queryMind
 ```
 
@@ -137,7 +106,7 @@ cd backend
 npm ci
 ```
 
-Create `backend/.env`:
+Create `backend/.env` with your local configuration:
 
 ```env
 MONGO_URL=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/<db>
@@ -179,67 +148,7 @@ npm run dev
 
 The frontend runs at `http://localhost:5173` by default.
 
-## Environment Variables
-
-### Backend
-
-| Variable | Required | Default / Description |
-| :--- | :---: | :--- |
-| `MONGO_URL` | Yes | MongoDB Atlas connection string |
-| `JWT_SECRET` | Yes | Secret used to sign authentication tokens |
-| `GEMINI_API_KEY` | Yes | Google Gemini API key |
-| `PORT` | No | `3000` locally; Render supplies its port in production |
-| `CORS_ORIGIN` | No | `http://localhost:5173`; set to the deployed frontend origin in production |
-| `VECTOR_INDEX_NAME` | No | `vector_index` |
-| `EMBEDDING_MODEL` | No | `gemini-embedding-001` |
-| `EMBEDDING_DIMENSIONS` | No | `768` |
-| `EMBEDDING_BATCH_SIZE` | No | `20` |
-| `EMBEDDING_CONCURRENCY` | No | `3` |
-| `GEMINI_CHAT_MODEL` | No | `gemini-4-hydrogen` (as configured in current source) |
-| `ENABLE_GEMINI_PDF_OCR` | No | Enabled unless set to `false` |
-| `VECTOR_SIMILARITY_THRESHOLD` | No | `0.76` |
-| `VECTOR_TOP_K` | No | `8` |
-| `VECTOR_CANDIDATE_POOL` | No | `max(120, VECTOR_TOP_K × 15)` |
-| `CHUNK_SIZE_TOKENS` | No | `450` |
-| `CHUNK_OVERLAP_TOKENS` | No | `60` |
-| `MAX_CONTEXT_TOKENS` | No | `6000` |
-
-### Frontend
-
-| Variable | Required | Description |
-| :--- | :---: | :--- |
-| `VITE_API_URL` | No | Backend API base URL; defaults to `http://localhost:3000/api/v1` |
-
-Do not commit `.env` files or expose API keys and JWT secrets in the frontend.
-
-## Deployment
-
-### Backend — Render
-
-- **Root directory:** `backend`
-- **Build command:** `npm ci --include=dev && npm run build`
-- **Start command:** `npm start`
-- Configure `MONGO_URL`, `JWT_SECRET`, and `GEMINI_API_KEY` in Render's environment settings.
-- Set `CORS_ORIGIN` to the deployed Vercel frontend origin.
-
-### Frontend — Vercel
-
-- **Root directory:** `frontend`
-- **Framework preset:** Vite
-- **Build command:** `npm run build`
-- **Output directory:** `dist`
-- Set `VITE_API_URL` to the Render backend URL followed by `/api/v1`.
-
-## Future Improvements
-
-- Add automated end-to-end tests for authentication, ingestion, retrieval, and multi-user isolation.
-- Improve observability for ingestion jobs, embedding failures, and AI request latency.
-- Add background job processing for large document collections.
-- Expand retrieval evaluation with a repeatable relevance and no-context test suite.
-- Add configurable sharing permissions and expiry controls.
-
 ## Author
 
 **Abhinay Kakunuri**  
 [GitHub](https://github.com/ak8abhinay)
-````[cite: 1]
