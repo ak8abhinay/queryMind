@@ -4,16 +4,22 @@ import { EmptyState } from "../ui/EmptyState";
 
 interface Props {
   content: Content[];
-  onDelete: (id: string) => void;
+  hasFilters?: boolean;
+  onSelect: (content: Content) => void;
+  onDelete: (content: Content) => void;
   deletingId?: string;
 }
 
-export function ContentList({ content, onDelete, deletingId }: Props) {
+export function ContentList({ content, hasFilters, onSelect, onDelete, deletingId }: Props) {
   if (content.length === 0) {
     return (
       <EmptyState
-        title="No content yet"
-        description="Save a note, link, or file to start building your knowledge base."
+        title={hasFilters ? "No matching content" : "No content yet"}
+        description={
+          hasFilters
+            ? "Try clearing your search or changing the active filters."
+            : "Save a note, link, or file to start building your knowledge base."
+        }
       />
     );
   }
@@ -24,6 +30,7 @@ export function ContentList({ content, onDelete, deletingId }: Props) {
         <ContentCard
           key={item._id}
           content={item}
+          onSelect={onSelect}
           onDelete={onDelete}
           isDeleting={deletingId === item._id}
         />
