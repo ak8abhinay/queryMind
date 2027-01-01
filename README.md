@@ -1,41 +1,22 @@
-# queryMind
+# QueryMind — Multi-Tenant Hybrid RAG Second Brain
 
-A personal knowledge management app for saving notes, links, and documents in one place and asking questions about your own content.
+QueryMind is a full-stack TypeScript knowledge base and Retrieval-Augmented Generation (RAG) engine. Users can save notes, code files, PDFs (including scanned PDFs via multimodal OCR), web links, tweets, and YouTube videos, then query their personal knowledge base with multi-turn grounded Q&A and inline source citations.
 
-Instead of searching through files manually, queryMind lets you retrieve information from your saved content through a chat interface. It also supports sharing a collection of saved content with others.
+## Architecture & Key Engineering
 
-## Features
-
-- **Content management:** Save notes, links, tweets, YouTube links, code snippets, and documents.
-- **File uploads:** Store supported files using MongoDB GridFS, with file type and size validation.
-- **Search with context:** Generate embeddings from saved content and retrieve relevant chunks using vector search.
-- **Ask questions:** Get answers grounded in your saved content, with sources linked to the relevant items.
-- **Content organization:** Add tags and filter content by type.
-- **Authentication:** Sign up and sign in with password hashing and JWT-based authentication.
-- **Content sharing:** Generate a shareable link to make selected brain content accessible to others.
+- **Hybrid Search + Reciprocal Rank Fusion (RRF):** Combines MongoDB Atlas `$vectorSearch` (`gemini-embedding-001`, 768-dim cosine, `userId` pre-filtered) with MongoDB `$text` lexical search and exact identifier/error-code matching, fused via RRF (`k = 60`).
+- **Multi-Turn Conversation Memory:** Persists `ChatSession` histories in MongoDB, rewrites follow-up questions into standalone retrieval queries, and feeds recent turns to the generator while strictly grounding claims in retrieved context.
+- **Anti-Hallucination Citation Grounding:** Enforces similarity thresholds, token-budgeted context packing (`js-tiktoken`), and structured JSON output (`{ answerable, answer, citedSources }`) so unsupported near-miss queries return empty citations.
+- **Multi-Format Ingestion:**
+  - **Documents & Code:** `pdf-parse` (with sub-1KB XRef fix) + Gemini multimodal PDF OCR fallback for scanned PDFs, binary/corruption checks, and GridFS storage.
+  - **Web Links, Tweets & YouTube:** SSRF-guarded extraction (`urlExtraction.service.ts`) pulling page text, Twitter oEmbed content, and YouTube video captions/transcripts with graceful metadata fallback.
+- **Fault-Tolerant Sync & Deduplication:** Per-user SHA-256 file deduplication with concurrency locking, atomic `syncId` chunk replacement (new chunks inserted before old ones are deleted), hash-based incremental re-sync, and exponential-backoff retries.
+- **Security & Rate Limiting:** `httpOnly` JWT cookie auth (`bcrypt`), Zod request validation, and tiered sliding-window rate limiters on auth, AI (`/brain/ask`, `/brain/sync`), and general API routes.
 
 ## Tech Stack
 
-| Area | Technologies |
-|---|---|
-| Frontend | React, TypeScript, Vite, Tailwind CSS |
-| Backend | Node.js, Express, TypeScript |
-| Database | MongoDB, Mongoose |
-| File storage | MongoDB GridFS |
-| Authentication | JWT, bcrypt |
-| Validation | Zod |
-| Data fetching | TanStack Query, Axios |
-| AI and retrieval | Gemini embeddings, MongoDB Atlas Vector Search |
-
-## How it works
-
-1. **Save content:** Users add notes, links, or upload supported documents.
-2. **Prepare for retrieval:** The backend extracts available text, splits it into chunks, and generates embeddings.
-3. **Retrieve relevant content:** When a user asks a question, queryMind embeds the query and searches for relevant chunks.
-4. **Generate an answer:** The retrieved context is passed to the language model to produce an answer based on the user's saved information.
-5. **Show sources:** The response includes references to the content used to answer the question.
-
-Content storage and retrieval are separate: uploaded files are stored in GridFS, while text chunks and their embeddings support semantic retrieval.
+- **Backend:** Node.js, TypeScript, Express 5, MongoDB / Mongoose, GridFS, `@google/genai`, `js-tiktoken`, `pdf-parse`, Multer, Zod
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, TanStack React Query, React Router v7, Lucide Icons
 
 ## Project Structure
 
@@ -43,84 +24,49 @@ Content storage and retrieval are separate: uploaded files are stored in GridFS,
 queryMind/
 ├── backend/
 │   └── src/
-│       ├── controllers/
-│       ├── middleware/
-│       ├── models/
-│       ├── routes/
-│       ├── services/
-│       └── scripts/
+│       ├── controllers/     # Auth, content CRUD + detail/edit, brain sync/ask/share/chats
+│       ├── middleware/      # JWT auth, Multer upload, sliding-window rate limiters
+│       ├── models/          # User, Content, Chunk (vector + text index), Link, ChatSession
+│       ├── routes/          # /api/v1/{signup,signin,logout,me,content,brain}
+│       ├── services/        # Hybrid ask, sync, chunking, embeddings, OCR, URL extraction, GridFS
+│       └── scripts/         # Regression & integration test scripts (testRagFixes.ts, etc.)
 └── frontend/
     └── src/
-        ├── api/
-        ├── components/
-        ├── hooks/
-        ├── lib/
-        ├── pages/
-        └── types/
+        ├── api/             # Typed API clients
+        ├── components/      # Content cards/modals, FileDropzone, ChatDrawer, ShareToggle, Toasts
+        ├── hooks/           # React Query hooks
+        └── pages/           # Dashboard, SharedBrain, Signin, Signup
 ```
 
-The backend follows a controller-service-model structure, keeping request handling, application logic, and database operations separate.
+## Setup
 
-## Running Locally
-
-### Prerequisites
-
-- Node.js and npm
-- A MongoDB Atlas database
-- A Gemini API key
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/ak8abhinay/queryMind.git
-cd queryMind
-```
-
-### 2. Configure the backend
-
+### 1. Backend
 ```bash
 cd backend
 npm install
 ```
-
-Create a `.env` file in `backend/` with the environment variables required by the application:
-
+Create `backend/.env`:
 ```env
-PORT=3000
-MONGO_URL=your_mongodb_connection_string
-JWT_SECRET=your_long_random_secret
+MONGO_URL=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/<db>
+JWT_SECRET=your_jwt_secret
 GEMINI_API_KEY=your_gemini_api_key
+PORT=3000
+CORS_ORIGIN=http://localhost:5173
 ```
-
-Use the exact variable names expected by the current source code. Do not commit `.env` or expose API keys.
-
-Build and start the backend using the available npm scripts:
-
+Run in development or production:
 ```bash
 npm run build
-npm start
+npm run start
 ```
+*(Atlas `$vectorSearch` index `vector_index` is verified/created automatically on startup.)*
 
-### 3. Configure the frontend
-
-Open a separate terminal:
-
+### 2. Frontend
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-
-Configure the frontend API base URL to point to the backend running locally.
-
-## Notes
-
-- Semantic retrieval depends on the MongoDB Atlas Vector Search index being configured and ready.
-- Answers depend on the content available to the authenticated user and the quality of retrieval.
-- Supported file types and upload limits are enforced by the backend.
-
-## Author
-
-**Abhinay Kakunuri**
-
-GitHub: [ak8abhinay](https://github.com/ak8abhinay)
+Optional `frontend/.env`:
+```env
+VITE_API_URL=http://localhost:3000/api/v1
+```
