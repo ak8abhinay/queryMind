@@ -97,11 +97,16 @@ export function CreateContentForm({ onSubmit, isPending, error }: Props) {
 
       {needsFile && (
         <div className="flex flex-col gap-1">
-          <label className="text-sm font-medium text-[var(--color-text)]">File</label>
+          <label className="text-sm font-medium text-(--color-text)">File</label>
           <FileDropzone
             file={file}
             onChange={setFile}
             accept={type === "document" ? ".txt,.md,.pdf" : undefined}
+            hint={
+              type === "document"
+                ? "Supported: .txt, .md, .pdf (max 5 MB)"
+                : "Supported: source code, .json, .yaml, .sql, .sh (max 5 MB)"
+            }
           />
         </div>
       )}
@@ -114,9 +119,9 @@ export function CreateContentForm({ onSubmit, isPending, error }: Props) {
         placeholder="ai, notes, work"
       />
 
-      {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
+      {error && <p className="text-sm text-(--color-danger)">{error}</p>}
 
-      <Button type="submit" disabled={isPending}>
+      <Button type="submit" disabled={isPending || (needsFile && !file)}>
         {isPending ? "Saving…" : "Save content"}
       </Button>
     </form>
