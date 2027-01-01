@@ -2,6 +2,8 @@ import type { CreateContentInput } from "../../types";
 import { useCreateContent } from "../../hooks/useCreateContent";
 import { CreateContentForm } from "./CreateContentForm";
 import { ApiError } from "../../lib/apiClient";
+import { Modal } from "../ui/Modal";
+import { useToast } from "../ui/Toast";
 
 interface Props {
   open: boolean;
@@ -10,36 +12,46 @@ interface Props {
 
 export function CreateContentModal({ open, onClose }: Props) {
   const createContent = useCreateContent();
+  const { showToast } = useToast();
 
-  if (!open) return null;
+  function handleClose() {
+    createContent.reset();
+    onClose();
+  }
 
   function handleSubmit(input: CreateContentInput) {
     createContent.mutate(input, {
-      onSuccess: () => onClose(),
+      onSuccess: (res) => {
+        if (res.deduplicated) {
+          showToast("Already saved — reused existing file.", "info");
+        } else if (res.sync?.status === "pending") {
+          showToast("Saved, but search indexing failed. Try Sync later.", "error");
+        } else if (res.extraction && !res.extraction.fetched) {
+          showToast(res.extraction.note ?? "Saved bookmark (indexed title & description).", "info");
+        } else if (res.extraction?.fetched) {
+          showToast("Fetched URL/transcript and indexed for search.", "success");
+        } else {
+          showToast("Content saved and indexed for search.", "success");
+        }
+        handleClose();
+      },
     });
   }
 
   const errorMessage =
-    createContent.error instanceof ApiError ? createContent.error.message : undefined;
+    createContent.error instanceof ApiError
+      ? createContent.error.message
+      : createContent.error
+        ? "Failed to save content."
+        : undefined;
 
   return (
-    <div className="fixed inset-0 bg-black/30 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-lg border border-[var(--color-border)] w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-semibold">New content</h2>
-          <button
-            onClick={onClose}
-            className="text-[var(--color-text-muted)] hover:text-[var(--color-text)] text-sm"
-          >
-            Close
-          </button>
-        </div>
-        <CreateContentForm
-          onSubmit={handleSubmit}
-          isPending={createContent.isPending}
-          error={errorMessage}
-        />
-      </div>
-    </div>
+    <Modal open={open} onClose={handleClose} title="New content">
+      <CreateContentForm
+        onSubmit={handleSubmit}
+        isPending={createContent.isPending}
+        error={errorMessage}
+      />
+    </Modal>
   );
 }
